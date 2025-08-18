@@ -1,0 +1,45 @@
+name: C++ CI
+
+on:
+  push:
+    branches: [ master ]
+  pull_request:
+    branches: [ master ]
+
+jobs:
+  build-and-lint:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v3
+
+    - name: Install dependencies
+      run: |
+        sudo apt update
+        sudo apt install -y build-essential cmake clang-tidy
+
+    - name: Configure CMake
+      run: |
+        mkdir -p build
+        cd build
+        cmake .. -DCMAKE_BUILD_TYPE=Release
+
+    - name: Build project
+      run: |
+        cd build
+        cmake --build . -- -j$(nproc)
+
+    - name: Run clang-tidy
+      run: |
+        clang-tidy \
+          tests/test_crc.cpp \
+          lib/include/crc.hpp \
+          -extra-arg=-Ilib \
+          -extra-arg=-Ithirdparty/googletest/googletest/include \
+          -- -std=c++17
+
+    - name: Run tests
+      run: |
+        cd build
+        ctest --output-on-failure
