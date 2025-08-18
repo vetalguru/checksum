@@ -1,4 +1,5 @@
-#pragma once
+#ifndef CRC_CHECKSUM_HPP
+#define CRC_CHECKSUM_HPP
 
 #include <cstdint>
 #include <array>
@@ -6,11 +7,9 @@
 #include <vector>
 #include <string>
 #include <type_traits>
-#include <memory>
 
 namespace crc {
 
-// Основные типы CRC
 enum class CrcType {
     CRC32,
     CRC32C,
@@ -18,7 +17,7 @@ enum class CrcType {
     CRC64_ECMA
 };
 
-// Полиномы для различных типов CRC
+
 template<typename T>
 struct CrcPolynoms;
 
@@ -38,7 +37,6 @@ struct CrcPolynoms<uint64_t> {
     static constexpr uint64_t CRC64_ECMA_REVERSED = 0xC96C5795D7870F42ULL;
 };
 
-// Базовый класс для CRC калькуляторов
 template<typename CrcType_T>
 class CrcCalculatorBase {
 public:
@@ -49,7 +47,6 @@ protected:
     std::array<crc_type, TABLE_SIZE> lookup_table;
     bool table_initialized = false;
 
-    // Инициализация таблицы для быстрого подсчета
     void init_table(crc_type polynomial, bool reversed = true) {
         if (table_initialized) return;
 
@@ -79,7 +76,6 @@ protected:
         table_initialized = true;
     }
 
-    // Прямой подсчет CRC без таблицы
     crc_type calculate_direct(const uint8_t* data, size_t length,
                               crc_type polynomial, crc_type initial = ~crc_type(0)) {
         crc_type crc = initial;
@@ -97,7 +93,6 @@ protected:
         return crc ^ (~crc_type(0));
     }
 
-    // Подсчет через таблицу
     crc_type calculate_table(const uint8_t* data, size_t length,
                              crc_type initial = ~crc_type(0)) {
         if (!table_initialized) {
@@ -112,7 +107,6 @@ protected:
     }
 };
 
-// Специализация для 32-битных CRC
 class Crc32Calculator : public CrcCalculatorBase<uint32_t> {
 public:
     explicit Crc32Calculator(CrcType type = CrcType::CRC32) : crc_type_(type) {
@@ -128,12 +122,10 @@ public:
         }
     }
 
-    // Подсчет CRC для произвольных данных (через таблицу)
     uint32_t calculate(const void* data, size_t length) {
         return calculate_table(static_cast<const uint8_t*>(data), length);
     }
 
-    // Подсчет CRC для произвольных данных (прямой расчет)
     uint32_t calculate_direct(const void* data, size_t length) {
         uint32_t polynomial = (crc_type_ == CrcType::CRC32) ?
                                   CrcPolynoms<uint32_t>::CRC32_REVERSED :
@@ -142,7 +134,6 @@ public:
             static_cast<const uint8_t*>(data), length, polynomial);
     }
 
-    // Подсчет CRC для структур данных
     template<typename T>
     uint32_t calculate_struct(const T& obj) {
         static_assert(std::is_trivially_copyable_v<T>,
@@ -150,7 +141,6 @@ public:
         return calculate(&obj, sizeof(T));
     }
 
-    // Подсчет CRC для файла
     uint32_t calculate_file(const std::string& filename, size_t buffer_size = 8192) {
         std::ifstream file(filename, std::ios::binary);
         if (!file.is_open()) {
@@ -171,7 +161,6 @@ public:
         return crc ^ (~uint32_t(0));
     }
 
-    // Инкрементальный подсчет CRC
     class IncrementalCalculator {
         uint32_t crc_;
         const std::array<uint32_t, 256>& table_;
@@ -211,7 +200,6 @@ private:
     CrcType crc_type_;
 };
 
-// Специализация для 64-битных CRC
 class Crc64Calculator : public CrcCalculatorBase<uint64_t> {
 public:
     explicit Crc64Calculator(CrcType type = CrcType::CRC64_ISO) : crc_type_(type) {
@@ -227,12 +215,10 @@ public:
         }
     }
 
-    // Подсчет CRC для произвольных данных (через таблицу)
     uint64_t calculate(const void* data, size_t length) {
         return calculate_table(static_cast<const uint8_t*>(data), length);
     }
 
-    // Подсчет CRC для произвольных данных (прямой расчет)
     uint64_t calculate_direct(const void* data, size_t length) {
         uint64_t polynomial = (crc_type_ == CrcType::CRC64_ISO) ?
                                   CrcPolynoms<uint64_t>::CRC64_ISO_REVERSED :
@@ -241,7 +227,6 @@ public:
             static_cast<const uint8_t*>(data), length, polynomial);
     }
 
-    // Подсчет CRC для структур данных
     template<typename T>
     uint64_t calculate_struct(const T& obj) {
         static_assert(std::is_trivially_copyable_v<T>,
@@ -249,7 +234,6 @@ public:
         return calculate(&obj, sizeof(T));
     }
 
-    // Подсчет CRC для файла
     uint64_t calculate_file(const std::string& filename, size_t buffer_size = 8192) {
         std::ifstream file(filename, std::ios::binary);
         if (!file.is_open()) {
@@ -270,7 +254,6 @@ public:
         return crc ^ (~uint64_t(0));
     }
 
-    // Инкрементальный подсчет CRC
     class IncrementalCalculator {
         uint64_t crc_;
         const std::array<uint64_t, 256>& table_;
@@ -310,10 +293,9 @@ private:
     CrcType crc_type_;
 };
 
-// Удобные функции-обертки
+
 namespace convenience {
 
-// CRC32 функции
 inline uint32_t crc32(const void* data, size_t length) {
     static Crc32Calculator calc(CrcType::CRC32);
     return calc.calculate(data, length);
@@ -337,7 +319,6 @@ inline uint32_t crc32_file(const std::string& filename) {
     return calc.calculate_file(filename);
 }
 
-// CRC64 функции
 inline uint64_t crc64(const void* data, size_t length) {
     static Crc64Calculator calc(CrcType::CRC64_ISO);
     return calc.calculate(data, length);
@@ -364,3 +345,5 @@ inline uint64_t crc64_file(const std::string& filename) {
 } // namespace convenience
 
 } // namespace crc
+
+#endif  // CRC_CHECKSUM_HPP

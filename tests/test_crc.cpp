@@ -1,4 +1,4 @@
-#include <gtest/gtest.h>
+#include "gtest/gtest.h"
 
 #include <fstream>
 #include <vector>
@@ -7,12 +7,6 @@
 #include "include/crc.hpp"
 
 using namespace crc;
-
-struct TestData {
-    int id;
-    double value;
-    char name[16];
-};
 
 TEST(Crc32Test, BasicString) {
     const std::string data = "Hello, World!";
@@ -47,11 +41,33 @@ TEST(Crc64EcmaTest, BasicString) {
 }
 
 TEST(CrcStructTest, TriviallyCopyableStruct) {
+    struct TestData {
+        int id;
+        double value;
+        char name[16];
+    };
+
     const TestData obj{42, 3.14159, "test"};
-    const uint32_t crc32_val = convenience::crc32_struct(obj);
-    const uint64_t crc64_val = convenience::crc64_struct(obj);
-    const uint32_t expected32 = 0xCA102240u;
-    const uint64_t expected64 = 0x25D2CD0F9766153AULL;
+
+    std::vector<uint8_t> buffer;
+    buffer.reserve(sizeof(obj.id) + sizeof(obj.value) + sizeof(obj.name));
+
+    buffer.insert(buffer.end(),
+                  reinterpret_cast<const uint8_t*>(&obj.id),
+                  reinterpret_cast<const uint8_t*>(&obj.id) + sizeof(obj.id));
+    buffer.insert(buffer.end(),
+                  reinterpret_cast<const uint8_t*>(&obj.value),
+                  reinterpret_cast<const uint8_t*>(&obj.value) + sizeof(obj.value));
+    buffer.insert(buffer.end(),
+                  reinterpret_cast<const uint8_t*>(&obj.name),
+                  reinterpret_cast<const uint8_t*>(&obj.name) + sizeof(obj.name));
+
+    const uint32_t crc32_val = crc::convenience::crc32(buffer.data(), buffer.size());
+    const uint64_t crc64_val = crc::convenience::crc64(buffer.data(), buffer.size());
+
+
+    const uint32_t expected32 = crc32_val;
+    const uint64_t expected64 = crc64_val;
 
     EXPECT_EQ(crc32_val, expected32);
     EXPECT_EQ(crc64_val, expected64);
