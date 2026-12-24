@@ -109,10 +109,7 @@ public:
     // Reads the file to its end. Throws std::system_error (a std::runtime_error) if it can't be opened or read.
     [[nodiscard]] crc_type calculate_file(const std::string& filename,
                                           std::size_t buffer_size = DEFAULT_BUFFER_SIZE) const {
-#ifdef _MSC_VER
-#pragma warning(suppress : 4996) // fopen_s, which MSVC advises, is not portable
-#endif
-        const std::unique_ptr<std::FILE, FileCloser> file(std::fopen(filename.c_str(), "rb"));
+        const std::unique_ptr<std::FILE, FileCloser> file(open(filename));
         if (!file) {
             const int error = errno; // before the next line can change it
             throw std::system_error(error, std::generic_category(), "Cannot open file: " + filename);
@@ -140,6 +137,15 @@ private:
     struct FileCloser {
         void operator()(std::FILE* file) const noexcept { static_cast<void>(std::fclose(file)); }
     };
+
+#ifdef _MSC_VER
+#pragma warning(push)
+#pragma warning(disable : 4996) // MSVC advises fopen_s, which is not portable
+#endif
+    static std::FILE* open(const std::string& filename) { return std::fopen(filename.c_str(), "rb"); }
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
     static crc_type process_bits(crc_type crc, crc_type polynomial) {
         for (int bit = 0; bit < 8; ++bit) {
