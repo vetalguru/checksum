@@ -1,4 +1,4 @@
-BUILD/*
-build/*
-
+/BUILD*/
+/build*/
+/CMakeUserPresets.json
 *.user
