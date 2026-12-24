@@ -54,7 +54,7 @@ target_link_libraries(my_program PRIVATE checksum::crc)
 
 [`example/`](example) is a complete project of this kind.
 
-Needs C++17: GCC 9, Clang, Apple Clang or Visual Studio 2022. CMake 3.16 or newer.
+Needs C++17: GCC 10, Clang, Apple Clang or Visual Studio 2022. CMake 3.16 or newer.
 
 ## Library
 
