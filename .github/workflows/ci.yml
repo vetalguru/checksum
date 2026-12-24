@@ -1,36 +1,118 @@
-name: C++ CI
+name: CI
 
 on:
   push:
-    branches: [ master ]
+    branches: [master]
   pull_request:
-    branches: [ master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  build-and-lint:
-    runs-on: ubuntu-latest
-
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
-    - name: Checkout repository
-      uses: actions/checkout@v3
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: >
+          sudo apt-get update && sudo apt-get install -y
+          clang-format-18 clang-tidy-18 cppcheck shellcheck yamllint
+      - run: cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18
+      - run: tools/lint.sh build
 
-    - name: Install dependencies
-      run: |
-        sudo apt update
-        sudo apt install -y build-essential cmake
+  build:
+    name: ${{ matrix.compiler }} ${{ matrix.type }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-22.04, compiler: g++-9, type: Release} # the oldest that README.md promises
+          - {os: ubuntu-24.04, compiler: g++-14, type: Release}
+          - {os: ubuntu-24.04, compiler: clang++-18, type: Release}
+          - {os: macos-15-intel, compiler: clang++, type: Release} # there are often no free arm64 runners
+          - {os: windows-2022, compiler: cl, type: Debug}
+          - {os: windows-2022, compiler: cl, type: Release}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - if: matrix.compiler == 'g++-9'
+        run: sudo apt-get update && sudo apt-get install -y g++-9
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} -DCMAKE_BUILD_TYPE=${{ matrix.type }}
+          -DCHECKSUM_WARNINGS_AS_ERRORS=ON
+      - run: cmake --build build --config ${{ matrix.type }} --parallel
+      - run: ctest --test-dir build -C ${{ matrix.type }} --output-on-failure --no-tests=error
 
-    - name: Configure CMake
-      run: |
-        mkdir -p build
-        cd build
-        cmake .. -DCMAKE_BUILD_TYPE=Release
+  sanitizers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_BUILD_TYPE=Debug
+          -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
 
-    - name: Build project
-      run: |
-        cd build
-        cmake --build . -- -j$(nproc)
+  coverage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: >
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=g++-13 -DCMAKE_BUILD_TYPE=Debug -DCMAKE_CXX_FLAGS=--coverage
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+      # Lines only: most of the missing branches are the guards that the compiler adds to static variables.
+      - run: >
+          pipx run gcovr==8.9 --root . --filter lib/ --filter app/ --gcov-executable gcov-13
+          --merge-lines --print-summary --fail-under-line 100 build
 
-    - name: Run tests
-      run: |
-        cd build
-        ctest --output-on-failure
+  # The results against another implementation, on random data.
+  reference:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: cmake -S . -B build -DCHECKSUM_BUILD_TESTS=OFF
+      - run: cmake --build build
+      - run: tests/compare_with_go.sh build/checksum
+
+  big-endian:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: sudo apt-get update && sudo apt-get install -y g++-s390x-linux-gnu qemu-user-static
+      - run: >
+          cmake -S . -B build -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=s390x
+          -DCMAKE_C_COMPILER=s390x-linux-gnu-gcc -DCMAKE_CXX_COMPILER=s390x-linux-gnu-g++
+          -DCMAKE_EXE_LINKER_FLAGS=-static -DCMAKE_CROSSCOMPILING_EMULATOR=qemu-s390x-static
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --no-tests=error
+
+  # From another project, with the oldest CMake that README.md promises and with a new one.
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+      - run: tools/check_package.sh
+      - run: |
+          pipx install cmake==3.16.8
+          CMAKE="$(pipx environment --value PIPX_BIN_DIR)/cmake" tools/check_package.sh
+
+  # One name to require before a merge, whatever jobs there are.
+  ci-ok:
+    if: always()
+    needs: [lint, build, sanitizers, coverage, reference, big-endian, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - run: test "${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}" = false

@@ -1,0 +1,3 @@
+# An exception from a constant of a test ends the test program, which is fine.
+InheritParentConfig: true
+Checks: '-cert-err58-cpp'

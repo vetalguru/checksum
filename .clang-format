@@ -1,0 +1,10 @@
+BasedOnStyle: LLVM
+Standard: c++17
+ColumnLimit: 120
+IndentWidth: 4
+AccessModifierOffset: -4
+AllowShortFunctionsOnASingleLine: Inline
+AlwaysBreakTemplateDeclarations: Yes
+IncludeBlocks: Preserve
+PointerAlignment: Left
+SpaceAfterTemplateKeyword: false
